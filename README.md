@@ -21,6 +21,12 @@ The predictions come from `fc + n × fm` with amplitude coefficients `Jₙ(index
 
 Once a preview is published in GitHub Releases, extract the archive and copy the entire `.vst3` or `.component` bundle as one item. Rescan plugins in your DAW; Logic uses the Audio Unit. The standalone app doesn't require a plugin scan. Preview builds are not vendor-signed or notarized. macOS may refuse a downloaded build; local source builds are an alternative. No Intel Mac or Linux ARM binaries are provided. Linux builds use Ubuntu 24.04 and need a desktop session and system audio libraries.
 
+On macOS, browser-downloaded, unsigned and unnotarized plugins may trigger Gatekeeper's "is damaged and can't be opened" warning. After installing, run this in Terminal (adjust paths if needed), then rescan plugins in your host:
+
+```sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Freqmode.component ~/Library/Audio/Plug-Ins/VST3/Freqmode.vst3
+```
+
 ## Build from source
 
 Use CMake 3.22+, a C++17 compiler, and the platform's native toolchain (Xcode on macOS, GCC or Clang on Linux, Visual Studio 2022 with Desktop development with C++ on Windows). CMake fetches the pinned JUCE source unless it is already under `vendor/JUCE`, as it is in the corresponding-source release archive.
