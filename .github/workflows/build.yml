@@ -4,7 +4,7 @@ name: Build and validate
 on:
   pull_request:
   push:
-    branches: [main, feat/first-synth]
+    branches: [main]
     tags: ['v[0-9]*']
   workflow_dispatch:
 
@@ -94,6 +94,18 @@ jobs:
           installed="$HOME/Library/Audio/Plug-Ins/Components"
           mkdir -p "$installed"
           ditto build/Freqmode_artefacts/Release/AU/Freqmode.component "$installed/Freqmode.component"
+          component="$installed/Freqmode.component"
+          /usr/libexec/PlistBuddy -c 'Print :AudioComponents:0' "$component/Contents/Info.plist"
+          # The built-in registrar may already be running with the old component list.
+          killall -9 AudioComponentRegistrar 2>/tmp/freqmode-registrar.log || true
+          for attempt in {1..10}; do
+            if auval -a > "$RUNNER_TEMP/auval-components.txt" &&
+               grep -Eq 'aumu[[:space:]]+FqMd[[:space:]]+InLb' "$RUNNER_TEMP/auval-components.txt"; then
+              break
+            fi
+            sleep 2
+          done
+          grep -E 'aumu[[:space:]]+FqMd[[:space:]]+InLb' "$RUNNER_TEMP/auval-components.txt"
           auval -v aumu FqMd InLb
       - name: Package and inspect bundle contents
         run: |
