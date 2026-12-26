@@ -332,6 +332,7 @@ public:
         holdBinding = std::make_unique<State::ButtonAttachment>(p.state, holdId, hold);
         keyboard.setAvailableRange(48, 84);
         keyboard.setLowestVisibleKey(48);
+        keyboard.setOctaveForMiddleC(4);
         keyboard.setScrollButtonsVisible(false);
         keyboard.setColour(MidiKeyboardComponent::keyDownOverlayColourId, mint.withAlpha(0.8f));
         keyboard.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, mint.withAlpha(0.42f));
