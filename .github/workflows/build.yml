@@ -7,6 +7,16 @@ on:
     branches: [main]
     tags: ['v[0-9]*']
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish the version on main as a GitHub prerelease
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: freqmode-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -121,7 +131,7 @@ jobs:
               ;;
             macOS)
               for binary in VST3/Freqmode.vst3 AU/Freqmode.component Standalone/Freqmode.app; do
-                lipo -verify_arch arm64 "$binary/Contents/MacOS/Freqmode"
+                lipo "$binary/Contents/MacOS/Freqmode" -verify_arch arm64
               done
               ditto -c -k --sequesterRsrc --keepParent VST3/Freqmode.vst3 "$dest/freqmode-${PLATFORM}-vst3.zip"
               ditto -c -k --sequesterRsrc --keepParent AU/Freqmode.component "$dest/freqmode-${PLATFORM}-au.zip"
@@ -152,7 +162,7 @@ jobs:
 
   release:
     name: Publish tag release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview)
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -162,13 +172,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check tag and main
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Check version and main
+        id: version
         run: |
           expected="v$(sed -nE 's/^project\(Freqmode VERSION ([0-9.]+) .*/\1/p' CMakeLists.txt)"
-          test "$TAG" = "$expected"
+          [[ "$expected" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$expected"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+            test "$GITHUB_SHA" = "$(git rev-parse origin/main)"
+          fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          echo "tag=$expected" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -176,10 +192,15 @@ jobs:
       - name: Publish validated bundles and corresponding source
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 8
           (cd dist && sha256sum freqmode-* > SHA256SUMS.txt)
-          gh release create "$TAG" --verify-tag --prerelease --title "Freqmode $TAG" \
+          tag_args=(--verify-tag)
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            existing=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)
+            if [[ -z "$existing" ]]; then tag_args=(--target "$GITHUB_SHA"); else test "$existing" = "$GITHUB_SHA"; fi
+          fi
+          gh release create "$TAG" "${tag_args[@]}" --prerelease --title "Freqmode $TAG" \
             --notes 'Preview builds. See README for install steps and test limits. macOS is Apple silicon. These builds are not vendor-signed or notarized.' \
             dist/*
